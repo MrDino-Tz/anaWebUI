@@ -4,14 +4,16 @@ function authHeaders(token) {
   return token ? { 'Authorization': `Bearer ${token}` } : {}
 }
 
-export async function sendAudioToBackend(blob, history = [], model = '', token = '', username = '', deviceId = '') {
+export async function sendAudioToBackend(blob, history = [], model = '', token = '', username = '', deviceId = '', conversationId = '') {
   const formData = new FormData()
   formData.append('file', blob, 'recording.wav')
   formData.append('persona', CONFIG.persona)
-  formData.append('language', CONFIG.language)
+  // Backend voice endpoint reads `lang` ("en"/"sw"); "" = auto-detect.
+  formData.append('lang', CONFIG.language === 'auto' ? '' : CONFIG.language)
   formData.append('model', model)
   if (username) formData.append('username', username)
   if (deviceId) formData.append('device_id', deviceId)
+  if (conversationId) formData.append('conversation_id', conversationId)
   if (history.length > 0) {
     formData.append('history_json', JSON.stringify(history))
   }
@@ -35,10 +37,12 @@ export async function sendTextToBackend(text, conversationId = null, model = '',
   const body = {
     message: text,
     persona: CONFIG.persona,
-    language: CONFIG.language,
-    conversation_id: conversationId,
+    // Backend accepts "en"/"sw" ("" or "auto" = auto-detect) and scopes
+    // server-side history by conversation_id when provided.
+    language: CONFIG.language === 'auto' ? '' : CONFIG.language,
     model: model,
   }
+  if (conversationId) body.conversation_id = conversationId
   if (username) body.username = username
   if (deviceId) body.device_id = deviceId
 
@@ -79,6 +83,26 @@ export async function sendImageToBackend(file, text = '', model = '', token = ''
   }
 
   return res.json()
+}
+
+// Live-segment transcription: POST a short WAV chunk to backend STT
+// (ElevenLabs Scribe via /api/stt) and return just the transcript text.
+export async function transcribeAudioChunk(blob, token = '', lang = '') {
+  try {
+    const formData = new FormData()
+    formData.append('file', blob, 'segment.wav')
+    if (lang) formData.append('lang', lang)
+    const res = await fetch(`${CONFIG.backendUrl}/api/stt`, {
+      method: 'POST',
+      headers: authHeaders(token),
+      body: formData,
+    })
+    if (!res.ok) return ''
+    const data = await res.json()
+    return data.status === 'success' ? (data.transcript || '') : ''
+  } catch {
+    return ''
+  }
 }
 
 export async function fetchPersonas(token = '') {

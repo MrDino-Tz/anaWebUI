@@ -20,6 +20,7 @@ interface Message {
 interface VoiceChatViewProps {
   messages: Message[]
   isProcessing: boolean
+  processingElapsedMs?: number
   status: string
   isRecording: boolean
   startRecording: () => void
@@ -68,9 +69,15 @@ function WaveformBars({ active, color }: { active: boolean; color: string }) {
   )
 }
 
+function formatElapsed(ms: number) {
+  const s = ms / 1000
+  return s < 60 ? `${s.toFixed(1)}s` : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+}
+
 export default function VoiceChatView({
   messages,
   isProcessing,
+  processingElapsedMs = 0,
   status,
   isRecording,
   startRecording,
@@ -156,7 +163,7 @@ export default function VoiceChatView({
             <div className="text-[14px] font-medium text-text-100">Voice Chat</div>
             <div className="text-[11px] text-text-300">
               {status === 'listening' ? 'Listening...' :
-               status === 'processing' ? 'Processing...' :
+               status === 'processing' ? `Processing… ${formatElapsed(processingElapsedMs)}` :
                status === 'speaking' ? 'Speaking...' :
                status === 'error' ? 'Error' : 'Tap the mic to talk'}
             </div>
@@ -228,6 +235,7 @@ export default function VoiceChatView({
                   <div className="w-2 h-2 bg-text-300 rounded-full animate-pulse" />
                   <div className="w-2 h-2 bg-text-300 rounded-full animate-pulse delay-75" />
                   <div className="w-2 h-2 bg-text-300 rounded-full animate-pulse delay-150" />
+                  <span className="text-[11px] text-text-300 tabular-nums">{formatElapsed(processingElapsedMs)}</span>
                 </div>
               </div>
             )}

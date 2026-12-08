@@ -5,7 +5,7 @@ import SettingsModal from './components/SettingsModal'
 import { useAuth } from './hooks/useAuth'
 import { useAudioRecorder } from './hooks/useAudioRecorder'
 import { useAudioPlayback } from './hooks/useAudioPlayback'
-import { sendAudioToBackend, sendTextToBackend, sendImageToBackend } from './hooks/useBackend'
+import { sendAudioToBackend, sendTextToBackend, sendImageToBackend, transcribeAudioChunk } from './hooks/useBackend'
 
 function storageKey(username) {
   return username ? `ana_conversations_${username}` : 'ana_conversations_anonymous'
@@ -37,6 +37,9 @@ export default function App() {
   const [isProcessing, setIsProcessing] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [selectedModel, setSelectedModel] = useState(() => localStorage.getItem('ana_selected_model') || 'ana-moon-v1')
+  // Final backend transcript of a voice recording — shown in the input box
+  // (as "🎤 <what you said>") so the user can see/edit it there.
+  const [voiceInputText, setVoiceInputText] = useState(null)
   const msgId = useRef(0)
 
   // Switch conversation namespace when user changes
@@ -123,12 +126,13 @@ export default function App() {
     try {
       const history = messagesToHistory(messages)
       const token = user?.token
-      const data = await sendAudioToBackend(blob, history, selectedModel, token, user?.username, user?.device_id)
+      const data = await sendAudioToBackend(blob, history, selectedModel, token, user?.username, user?.device_id, activeConvId)
       if (data.transcript) {
         addMessage('user', `🎤 ${data.transcript}`)
+        setVoiceInputText({ text: `🎤 ${data.transcript}`, seq: Date.now() })
       }
       if (data.audio_base64) {
-        playBase64Audio(data.audio_base64)
+        playBase64Audio(data.audio_base64, data.mime_type || 'audio/mpeg')
       }
       await onResult(data)
     } catch (err) {
@@ -137,7 +141,7 @@ export default function App() {
       addMessage('ana', `⚠ Connection error: ${err.message}`)
       setTimeout(() => setStatus('idle'), 3000)
     }
-  }, [addMessage, onResult, messages, selectedModel, messagesToHistory, playBase64Audio, user])
+  }, [addMessage, onResult, messages, selectedModel, messagesToHistory, playBase64Audio, user, activeConvId])
 
   const handleTextSend = useCallback(async (data) => {
     const text = data.message;
@@ -224,8 +228,14 @@ export default function App() {
     navigate('/signin', { replace: true })
   }, [logout, navigate])
 
-  const { isRecording, startRecording, stopRecording } = useAudioRecorder(
-    handleAudioSend, setStatus
+  // Live segment transcription during recording (backend STT via /api/stt);
+  // returned text is appended to the input box in real time by the recorder.
+  const handleLiveSegment = useCallback(async (blob, lang = '') => {
+    return transcribeAudioChunk(blob, user?.token || '', lang)
+  }, [user])
+
+  const { isRecording, startRecording, stopRecording, liveTranscript, liveSupported } = useAudioRecorder(
+    handleAudioSend, setStatus, handleLiveSegment
   )
 
   return (
@@ -240,6 +250,9 @@ export default function App() {
         startRecording={startRecording}
         stopRecording={stopRecording}
         isRecording={isRecording}
+        liveTranscript={liveTranscript}
+        liveCaptionsSupported={liveSupported}
+        voiceInputText={voiceInputText}
         selectedModel={selectedModel}
         onModelChange={handleModelChange}
         conversations={conversations}

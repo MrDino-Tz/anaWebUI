@@ -23,9 +23,9 @@ const sections = [
               <tr><td className="py-3 px-4 font-mono text-xs text-text-100">/api/ana/chat</td><td className="py-3 px-4 text-text-300">POST</td><td className="py-3 px-4 text-text-300">Send a text message and receive a streaming response</td></tr>
               <tr><td className="py-3 px-4 font-mono text-xs text-text-100">/api/ana/voice</td><td className="py-3 px-4 text-text-300">POST</td><td className="py-3 px-4 text-text-300">Upload audio for STT + LLM + TTS pipeline</td></tr>
               <tr><td className="py-3 px-4 font-mono text-xs text-text-100">/api/ana/vision</td><td className="py-3 px-4 text-text-300">POST</td><td className="py-3 px-4 text-text-300">Send an image with an optional text prompt for analysis</td></tr>
-              <tr><td className="py-3 px-4 font-mono text-xs text-text-100">/api/ana/profile</td><td className="py-3 px-4 text-text-300">POST</td><td className="py-3 px-4 text-text-300">Update user profile data (name, email, avatar)</td></tr>
-              <tr><td className="py-3 px-4 font-mono text-xs text-text-100">/api/ana/models</td><td className="py-3 px-4 text-text-300">GET</td><td className="py-3 px-4 text-text-300">List available LLM models and their status</td></tr>
-              <tr><td className="py-3 px-4 font-mono text-xs text-text-100">/api/ana/health</td><td className="py-3 px-4 text-text-300">GET</td><td className="py-3 px-4 text-text-300">Health check endpoint</td></tr>
+              <tr><td className="py-3 px-4 font-mono text-xs text-text-100">/api/auth/profile</td><td className="py-3 px-4 text-text-300">PUT</td><td className="py-3 px-4 text-text-300">Update user profile data (name, email, avatar) — auth required</td></tr>
+              <tr><td className="py-3 px-4 font-mono text-xs text-text-100">/api/models</td><td className="py-3 px-4 text-text-300">GET</td><td className="py-3 px-4 text-text-300">List available LLM models and their status</td></tr>
+              <tr><td className="py-3 px-4 font-mono text-xs text-text-100">/api/health</td><td className="py-3 px-4 text-text-300">GET</td><td className="py-3 px-4 text-text-300">Health check endpoint</td></tr>
             </tbody>
           </table>
         </div>
@@ -44,7 +44,8 @@ const sections = [
 {
   "message": "What is the weather today?",
   "device_id": "abc123",
-  "apps": [],
+  "conversation_id": "conv-xyz",
+  "language": "en",
   "persona": "default",
   "model": ""
 }`}</pre>
@@ -72,7 +73,7 @@ const sections = [
 Content-Type: multipart/form-data
 
 file: (WAV audio file)
-language: "sw-TZ" | "en-US"`}</pre>
+lang: "sw" | "en"   (empty = auto-detect)`}</pre>
         </div>
         <div className="rounded-xl border border-bg-200 bg-bg-100 p-4">
           <h4 className="text-sm font-medium text-text-100 mb-2">Response</h4>
@@ -81,10 +82,12 @@ language: "sw-TZ" | "en-US"`}</pre>
   "transcript": "Hello, how are you?",
   "response": "I'm doing great! How can I help you today?",
   "audio_base64": "//uQxAAAAAANIAAAAAE...",
+  "audio_format": "mp3",
+  "mime_type": "audio/mpeg",
   "persona": "default"
 }`}</pre>
         </div>
-        <p className="text-sm text-text-300">The <code className="text-xs bg-bg-200 px-1.5 py-0.5 rounded">audio_base64</code> field contains the TTS response as base64-encoded MP3 data. Decode and play it on the client side.</p>
+        <p className="text-sm text-text-300">The <code className="text-xs bg-bg-200 px-1.5 py-0.5 rounded">audio_base64</code> field contains the TTS response as base64-encoded audio. Use <code className="text-xs bg-bg-200 px-1.5 py-0.5 rounded">mime_type</code> for the player — today that is MP3, but other engines may return WAV.</p>
       </div>
     ),
   },
@@ -100,7 +103,7 @@ language: "sw-TZ" | "en-US"`}</pre>
 Content-Type: multipart/form-data
 
 file: (JPEG/PNG image)
-prompt: "What is shown in this image?"
+message: "What is shown in this image?"
 device_id: "abc123"`}</pre>
         </div>
         <div className="rounded-xl border border-bg-200 bg-bg-100 p-4">
@@ -162,7 +165,7 @@ device_id: "abc123"`}</pre>
           </div>
           <div className="rounded-xl border border-bg-200 bg-bg-100 p-4">
             <h4 className="text-sm font-medium text-text-100 mb-1">Troubleshooting</h4>
-            <p className="text-sm text-text-300">Check <code className="text-xs bg-bg-200 px-1.5 py-0.5 rounded">/api/ana/health</code> to confirm the server is running. Review server logs for model fallback or API key issues.</p>
+            <p className="text-sm text-text-300">Check <code className="text-xs bg-bg-200 px-1.5 py-0.5 rounded">/api/health</code> to confirm the server is running. Review server logs for model fallback or API key issues.</p>
           </div>
         </div>
       </div>

@@ -39,6 +39,9 @@ interface ChatFusionDemoProps {
     startRecording: () => void;
     stopRecording: () => void;
     isRecording: boolean;
+    liveTranscript?: string;
+    liveCaptionsSupported?: boolean;
+    voiceInputText?: { text: string; seq: number } | null;
     selectedModel: string;
     onModelChange: (model: string) => void;
     conversations: {id: string; title: string; messages: Message[]; time: string}[];
@@ -59,6 +62,9 @@ const ChatFusionDemo: React.FC<ChatFusionDemoProps> = ({
     startRecording,
     stopRecording,
     isRecording,
+    liveTranscript = "",
+    liveCaptionsSupported = false,
+    voiceInputText = null,
     selectedModel,
     onModelChange,
     conversations,
@@ -128,6 +134,52 @@ const ChatFusionDemo: React.FC<ChatFusionDemoProps> = ({
         document.addEventListener("mousedown", handleClickOutside);
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
+
+    // Live captions: while recording, stream interim transcription into the
+    // input box in real time. On stop, clear the preview (the backend STT
+    // transcript is what actually gets sent as the user message).
+    const inputTextRef = useRef(inputText);
+    const liveTranscriptRef = useRef(liveTranscript);
+    const wasRecordingRef = useRef(false);
+    useEffect(() => { inputTextRef.current = inputText; }, [inputText]);
+    useEffect(() => { liveTranscriptRef.current = liveTranscript; }, [liveTranscript]);
+    useEffect(() => {
+        if (isRecording && liveTranscript) setInputText(liveTranscript);
+    }, [isRecording, liveTranscript]);
+    useEffect(() => {
+        if (wasRecordingRef.current && !isRecording) {
+            if (inputTextRef.current && inputTextRef.current === liveTranscriptRef.current) {
+                setInputText("");
+            }
+        }
+        wasRecordingRef.current = isRecording;
+    }, [isRecording]);
+    // Final voice transcript (from backend STT) goes into the input box —
+    // e.g. "🎤 Hello. How are you?" — where the user can see/edit it.
+    useEffect(() => {
+        if (voiceInputText?.text) setInputText(voiceInputText.text);
+    }, [voiceInputText]);
+
+    // Live processing timer: ticks while a backend request is in flight.
+    const [elapsedMs, setElapsedMs] = useState(0);
+    const processStartRef = useRef<number | null>(null);
+    useEffect(() => {
+        if (!isProcessing) return;
+        processStartRef.current = Date.now();
+        setElapsedMs(0);
+        const id = setInterval(() => {
+            if (processStartRef.current) setElapsedMs(Date.now() - processStartRef.current);
+        }, 100);
+        return () => clearInterval(id);
+    }, [isProcessing]);
+    const formatElapsed = (ms: number) => {
+        const s = ms / 1000;
+        return s < 60 ? `${s.toFixed(1)}s` : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+    };
+
+    const inputPlaceholder = isRecording
+        ? "Listening… speak now"
+        : "How can ANA help you today?";
 
     // Auto-resize textarea
     useEffect(() => {
@@ -370,6 +422,7 @@ const ChatFusionDemo: React.FC<ChatFusionDemoProps> = ({
                     <VoiceChatView
                         messages={messages}
                         isProcessing={isProcessing}
+                        processingElapsedMs={elapsedMs}
                         status={status}
                         isRecording={isRecording}
                         startRecording={startRecording}
@@ -498,6 +551,7 @@ const ChatFusionDemo: React.FC<ChatFusionDemoProps> = ({
                                         <div className="w-2 h-2 bg-text-300 rounded-full animate-pulse" />
                                         <div className="w-2 h-2 bg-text-300 rounded-full animate-pulse delay-75" />
                                         <div className="w-2 h-2 bg-text-300 rounded-full animate-pulse delay-150" />
+                                        <span className="text-[11px] text-text-300 tabular-nums">{formatElapsed(elapsedMs)}</span>
                                     </div>
                                 </div>
                             )}
@@ -538,9 +592,10 @@ const ChatFusionDemo: React.FC<ChatFusionDemoProps> = ({
                                         <textarea
                                             ref={textareaRef}
                                             value={inputText}
+                                            readOnly={isRecording}
                                             onChange={(e) => setInputText(e.target.value)}
                                             onKeyDown={handleKeyDown}
-                                            placeholder="How can ANA help you today?"
+                                            placeholder={inputPlaceholder}
                                             className="w-full bg-transparent border-0 outline-none text-text-100 text-[15px] placeholder:text-text-300 resize-none overflow-y-auto custom-scrollbar py-1 leading-relaxed block"
                                             rows={1}
                                             autoFocus
@@ -602,9 +657,10 @@ const ChatFusionDemo: React.FC<ChatFusionDemoProps> = ({
                                 <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(e) => handleFileSelect(e, 'file')} />
                                 <textarea
                                     value={inputText}
+                                    readOnly={isRecording}
                                     onChange={(e) => setInputText(e.target.value)}
                                     onKeyDown={handleKeyDown}
-                                    placeholder="How can ANA help you today?"
+                                    placeholder={inputPlaceholder}
                                     className="w-full bg-transparent border-0 outline-none text-text-100 text-[16px] placeholder:text-text-300 resize-none h-[80px] py-0 leading-relaxed font-sans"
                                     autoFocus
                                 />

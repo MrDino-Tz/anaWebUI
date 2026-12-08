@@ -14,7 +14,7 @@ const topics = [
   },
   {
     q: 'Why is Ana not responding?',
-    a: 'Check your internet connection. If you\'re connected, try refreshing the page. If the issue persists, the backend server might be down — check /api/ana/health or contact support.',
+    a: 'Check your internet connection. If you\'re connected, try refreshing the page. If the issue persists, the backend server might be down — check /api/health or contact support.',
   },
   {
     q: 'Voice recording is not working',
