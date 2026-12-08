@@ -105,6 +105,25 @@ export async function transcribeAudioChunk(blob, token = '', lang = '') {
   }
 }
 
+// Voice-session opener: Ana greets first (text + audio) when the voice
+// panel opens, so the panel behaves like a conversation, not a session.
+export async function greetAna({ language = '', persona = CONFIG.persona, username = '', deviceId = '', conversationId = '', token = '' } = {}) {
+  const body = { language, persona }
+  if (username) body.username = username
+  if (deviceId) body.device_id = deviceId
+  if (conversationId) body.conversation_id = conversationId
+  const res = await fetch(`${CONFIG.backendUrl}/api/ana/greet`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    const err = await res.text()
+    throw new Error(`HTTP ${res.status}: ${err}`)
+  }
+  return res.json()
+}
+
 export async function fetchPersonas(token = '') {
   try {
     const headers = authHeaders(token)

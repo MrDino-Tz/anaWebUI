@@ -112,7 +112,7 @@ const sections = [
               <span className="flex-shrink-0 w-6 h-6 rounded-full bg-text-100 text-bg-0 flex items-center justify-center text-xs font-bold">3</span>
               <div>
                 <h4 className="text-sm font-medium text-text-100">Try a voice interaction</h4>
-                <p className="text-xs text-text-300 mt-1">Tap the microphone button and speak a question. Ana will transcribe your speech, respond, and read the answer back to you.</p>
+                <p className="text-xs text-text-300 mt-1">Open Voice Chat and just talk — Ana listens hands-free, transcribes your speech, responds, and reads the answer back to you.</p>
               </div>
             </div>
           </div>

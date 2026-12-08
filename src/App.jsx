@@ -5,7 +5,8 @@ import SettingsModal from './components/SettingsModal'
 import { useAuth } from './hooks/useAuth'
 import { useAudioRecorder } from './hooks/useAudioRecorder'
 import { useAudioPlayback } from './hooks/useAudioPlayback'
-import { sendAudioToBackend, sendTextToBackend, sendImageToBackend, transcribeAudioChunk } from './hooks/useBackend'
+import { sendAudioToBackend, sendTextToBackend, sendImageToBackend, transcribeAudioChunk, greetAna } from './hooks/useBackend'
+import CONFIG from './config'
 
 function storageKey(username) {
   return username ? `ana_conversations_${username}` : 'ana_conversations_anonymous'
@@ -40,6 +41,17 @@ export default function App() {
   // Final backend transcript of a voice recording — shown in the input box
   // (as "🎤 <what you said>") so the user can see/edit it there.
   const [voiceInputText, setVoiceInputText] = useState(null)
+  const [voiceActive, setVoiceActive] = useState(false)
+  // Voice conversation loop refs (Ana speaks first on panel open, then
+  // listen -> respond -> listen again until the panel is closed).
+  const voiceActiveRef = useRef(false)
+  const playbackEndedRef = useRef(() => {})
+  const startRecordingRef = useRef(null)
+  const cancelRecordingRef = useRef(null)
+  const statusRef = useRef('idle')
+  useEffect(() => { statusRef.current = status }, [status])
+  const getOutputVolume = useCallback(() =>
+    statusRef.current === 'speaking' ? 0.45 + 0.30 * Math.abs(Math.sin(Date.now() / 170)) : 0, [])
   const msgId = useRef(0)
 
   // Switch conversation namespace when user changes
@@ -132,7 +144,9 @@ export default function App() {
         setVoiceInputText({ text: `🎤 ${data.transcript}`, seq: Date.now() })
       }
       if (data.audio_base64) {
-        playBase64Audio(data.audio_base64, data.mime_type || 'audio/mpeg')
+        playBase64Audio(data.audio_base64, data.mime_type || 'audio/mpeg', () => playbackEndedRef.current())
+      } else if (voiceActiveRef.current) {
+        startRecordingRef.current?.()
       }
       await onResult(data)
     } catch (err) {
@@ -234,9 +248,51 @@ export default function App() {
     return transcribeAudioChunk(blob, user?.token || '', lang)
   }, [user])
 
-  const { isRecording, startRecording, stopRecording, liveTranscript, liveSupported } = useAudioRecorder(
-    handleAudioSend, setStatus, handleLiveSegment
+  const { isRecording, startRecording, stopRecording, cancelRecording, getInputVolume, liveTranscript, liveSupported } = useAudioRecorder(
+    handleAudioSend, setStatus, handleLiveSegment, voiceActive
   )
+  startRecordingRef.current = startRecording
+  cancelRecordingRef.current = cancelRecording
+  playbackEndedRef.current = () => {
+    setStatus('idle')
+    if (voiceActiveRef.current) {
+      try { startRecordingRef.current?.() } catch { /* mic unavailable */ }
+    }
+  }
+
+  // Entering the voice panel starts a conversation: Ana greets first,
+  // then the mic opens and turns loop until the panel is closed.
+  const handleVoiceModeChange = useCallback(async (active) => {
+    voiceActiveRef.current = active
+    setVoiceActive(active)
+    if (!active) {
+      cancelRecordingRef.current?.()
+      return
+    }
+    setStatus('processing')
+    setIsProcessing(true)
+    try {
+      const data = await greetAna({
+        language: CONFIG.language === 'auto' ? '' : CONFIG.language,
+        username: user?.username || '',
+        deviceId: user?.device_id || '',
+        token: user?.token || '',
+      })
+      if (data.response) addMessage('ana', data.response)
+      setIsProcessing(false)
+      if (!voiceActiveRef.current) return
+      if (data.audio_base64) {
+        setStatus('speaking')
+        playBase64Audio(data.audio_base64, data.mime_type || 'audio/mpeg', () => playbackEndedRef.current())
+      } else {
+        startRecordingRef.current?.()
+      }
+    } catch (err) {
+      console.warn('Voice greeting failed, starting to listen anyway:', err)
+      setIsProcessing(false)
+      if (voiceActiveRef.current) startRecordingRef.current?.()
+    }
+  }, [addMessage, playBase64Audio, user])
 
   return (
     <div className="h-screen w-full overflow-hidden bg-bg-0">
@@ -253,6 +309,9 @@ export default function App() {
         liveTranscript={liveTranscript}
         liveCaptionsSupported={liveSupported}
         voiceInputText={voiceInputText}
+        onVoiceModeChange={handleVoiceModeChange}
+        getInputVolume={getInputVolume}
+        getOutputVolume={getOutputVolume}
         selectedModel={selectedModel}
         onModelChange={handleModelChange}
         conversations={conversations}

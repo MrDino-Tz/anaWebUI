@@ -42,6 +42,9 @@ interface ChatFusionDemoProps {
     liveTranscript?: string;
     liveCaptionsSupported?: boolean;
     voiceInputText?: { text: string; seq: number } | null;
+    onVoiceModeChange?: (active: boolean) => void;
+    getInputVolume?: () => number;
+    getOutputVolume?: () => number;
     selectedModel: string;
     onModelChange: (model: string) => void;
     conversations: {id: string; title: string; messages: Message[]; time: string}[];
@@ -65,6 +68,9 @@ const ChatFusionDemo: React.FC<ChatFusionDemoProps> = ({
     liveTranscript = "",
     liveCaptionsSupported = false,
     voiceInputText = null,
+    onVoiceModeChange,
+    getInputVolume,
+    getOutputVolume,
     selectedModel,
     onModelChange,
     conversations,
@@ -259,15 +265,15 @@ const ChatFusionDemo: React.FC<ChatFusionDemoProps> = ({
         <div className="flex h-screen w-full bg-bg-0 text-text-100 font-sans overflow-hidden">
             
             {/* Mobile Sidebar Overlay */}
-            {isSidebarOpen && (
+            {isSidebarOpen && !voiceMode && (
                 <div 
                     className="fixed inset-0 bg-black/50 z-40 md:hidden transition-opacity"
                     onClick={() => setIsSidebarOpen(false)}
                 />
             )}
 
-            {/* Sidebar */}
-            <div className={`fixed inset-y-0 left-0 z-50 w-[260px] bg-bg-100 border-r border-bg-200 flex flex-col h-full flex-shrink-0 transition-transform duration-300 ease-in-out ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+            {/* Sidebar (hidden entirely in voice mode — pure conversation panel) */}
+            <div className={`fixed inset-y-0 left-0 z-50 w-[260px] bg-bg-100 border-r border-bg-200 flex flex-col h-full flex-shrink-0 transition-transform duration-300 ease-in-out ${isSidebarOpen && !voiceMode ? 'translate-x-0' : '-translate-x-full'}`}>
                 {/* Header */}
                 <div className="flex items-center justify-between p-4 pb-2">
                     <div className="flex items-center gap-2">
@@ -327,7 +333,7 @@ const ChatFusionDemo: React.FC<ChatFusionDemoProps> = ({
                 {/* Bottom: Voice Chat, Home and User */}
                 <div className="p-3 space-y-[2px] border-t border-bg-200 mt-auto">
                     <button 
-                        onClick={() => { setVoiceMode(true); setIsSidebarOpen(false); }}
+                        onClick={() => { setVoiceMode(true); setIsSidebarOpen(false); onVoiceModeChange?.(true); }}
                         className="w-full flex items-center gap-3 px-3 py-2 hover:bg-bg-200 rounded-lg text-[13px] text-text-200 hover:text-text-100 transition-colors"
                     >
                         <Mic className="w-[18px] h-[18px]" />
@@ -423,11 +429,14 @@ const ChatFusionDemo: React.FC<ChatFusionDemoProps> = ({
                         messages={messages}
                         isProcessing={isProcessing}
                         processingElapsedMs={elapsedMs}
+                        liveTranscript={liveTranscript}
                         status={status}
                         isRecording={isRecording}
                         startRecording={startRecording}
                         stopRecording={stopRecording}
-                        onExitVoiceMode={() => setVoiceMode(false)}
+                        onExitVoiceMode={() => { setVoiceMode(false); onVoiceModeChange?.(false); }}
+                        getInputVolume={getInputVolume}
+                        getOutputVolume={getOutputVolume}
                     />
                 ) : (<>
                 

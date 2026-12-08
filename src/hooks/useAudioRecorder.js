@@ -37,7 +37,7 @@ function encodeWAV(samples, sampleRate) {
   return wav.buffer
 }
 
-export function useAudioRecorder(onAudioReady, setStatus, onLiveSegment = null) {
+export function useAudioRecorder(onAudioReady, setStatus, onLiveSegment = null, handsFree = false) {
   const [isRecording, setIsRecording] = useState(false)
   // Live interim captions from the browser's Web Speech API (Chrome/Edge).
   // This is a preview into the input box while speaking; the authoritative
@@ -55,6 +55,15 @@ export function useAudioRecorder(onAudioReady, setStatus, onLiveSegment = null) 
   const webInterimRef = useRef('')
   const recordingRef = useRef(false)
   const liveDisabledRef = useRef(false)
+  const inputLevelRef = useRef(0)
+  // Hands-free voice activity detection (voice panel conversation loop):
+  // auto-stop the turn after ~1s of silence following speech.
+  const handsFreeRef = useRef(handsFree)
+  handsFreeRef.current = handsFree
+  const vadSpokeRef = useRef(false)
+  const vadLastSpeechRef = useRef(0)
+  const vadStartedAtRef = useRef(0)
+  const stopRecordingRef = useRef(null)
   // Backend segment streaming (works in every browser): every ~1.8s the
   // audio recorded since the last send is POSTed to /api/stt and the
   // returned text is appended to the live transcript shown in the input.
@@ -138,7 +147,26 @@ export function useAudioRecorder(onAudioReady, setStatus, onLiveSegment = null) 
       processorRef.current = processor
 
       processor.onaudioprocess = (event) => {
-        samplesRef.current.push(new Float32Array(event.inputBuffer.getChannelData(0)))
+        const channel = event.inputBuffer.getChannelData(0)
+        samplesRef.current.push(new Float32Array(channel))
+        // Mic level for the orb visualizer (smoothed RMS, 0..1).
+        let sum = 0
+        for (let i = 0; i < channel.length; i++) sum += channel[i] * channel[i]
+        const rms = Math.sqrt(sum / Math.max(1, channel.length))
+        const level = Math.min(1, rms * 4)
+        inputLevelRef.current = inputLevelRef.current * 0.7 + level * 0.3
+        if (handsFreeRef.current && recordingRef.current) {
+          const now = Date.now()
+          if (level > 0.14) {
+            vadSpokeRef.current = true
+            vadLastSpeechRef.current = now
+          }
+          const turnedTooLong = vadSpokeRef.current && now - vadStartedAtRef.current > 30000
+          const turnFinished = vadSpokeRef.current
+            && now - vadStartedAtRef.current > 2500
+            && now - vadLastSpeechRef.current > 1000
+          if (turnFinished || turnedTooLong) stopRecordingRef.current?.()
+        }
       }
 
       source.connect(processor)
@@ -149,6 +177,9 @@ export function useAudioRecorder(onAudioReady, setStatus, onLiveSegment = null) 
 
       // Start live interim captions alongside the WAV recording.
       recordingRef.current = true
+      vadSpokeRef.current = false
+      vadLastSpeechRef.current = Date.now()
+      vadStartedAtRef.current = Date.now()
       liveDisabledRef.current = false
       finalTranscriptRef.current = ''
       webInterimRef.current = ''
@@ -194,6 +225,41 @@ export function useAudioRecorder(onAudioReady, setStatus, onLiveSegment = null) 
       setStatus('error')
     }
   }, [onAudioReady, setStatus, startLive, onLiveSegment, displayLive])
+
+  const getInputVolume = useCallback(() => inputLevelRef.current, [])
+
+  // Stop the mic without sending audio (e.g. when leaving the voice panel
+  // mid-turn) — the counterpart to stopRecording's send-on-stop.
+  const cancelRecording = useCallback(() => {
+    recordingRef.current = false
+    if (segmentTimerRef.current) {
+      clearInterval(segmentTimerRef.current)
+      segmentTimerRef.current = null
+    }
+    if (recognitionRef.current) {
+      try { recognitionRef.current.stop() } catch { /* ignore */ }
+      recognitionRef.current = null
+    }
+    if (processorRef.current) {
+      processorRef.current.disconnect()
+      processorRef.current = null
+    }
+    if (sourceRef.current) {
+      sourceRef.current.disconnect()
+      sourceRef.current = null
+    }
+    if (audioContextRef.current) {
+      audioContextRef.current.close()
+      audioContextRef.current = null
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(t => t.stop())
+      streamRef.current = null
+    }
+    samplesRef.current = []
+    setIsRecording(false)
+    setStatus('idle')
+  }, [setStatus])
 
   const stopRecording = useCallback(() => {
     // Stop live captions first (keep liveTranscript value so the input box
@@ -245,5 +311,7 @@ export function useAudioRecorder(onAudioReady, setStatus, onLiveSegment = null) 
     setStatus('idle')
   }, [onAudioReady, setStatus])
 
-  return { isRecording, startRecording, stopRecording, liveTranscript, liveSupported }
+  stopRecordingRef.current = stopRecording
+
+  return { isRecording, startRecording, stopRecording, cancelRecording, getInputVolume, liveTranscript, liveSupported }
 }

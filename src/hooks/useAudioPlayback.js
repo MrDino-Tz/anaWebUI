@@ -3,7 +3,7 @@ import { useRef, useCallback } from 'react'
 export function useAudioPlayback() {
   const audioRef = useRef(null)
 
-  const playBase64Audio = useCallback((base64, mimeType = 'audio/mpeg') => {
+  const playBase64Audio = useCallback((base64, mimeType = 'audio/mpeg', onEnded = null) => {
     const binaryStr = atob(base64)
     const len = binaryStr.length
     const bytes = new Uint8Array(len)
@@ -20,7 +20,14 @@ export function useAudioPlayback() {
 
     const audio = new Audio(url)
     audioRef.current = audio
-    audio.play().catch(err => console.warn('Audio playback failed:', err))
+    if (onEnded) {
+      audio.onended = () => onEnded()
+      audio.onerror = () => onEnded()
+    }
+    audio.play().catch(err => {
+      console.warn('Audio playback failed:', err)
+      if (onEnded) onEnded()
+    })
   }, [])
 
   const stopAudio = useCallback(() => {
